@@ -1,0 +1,38 @@
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+name: Tests
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # compose.yaml expects Stonehenge's network. The tests don't go through
+      # Stonehenge, so the network alone is enough.
+      - name: Create the Stonehenge network
+        run: docker network create stonehenge-network
+
+      - name: Build and start the local environment
+        run: make setup
+
+      - name: Run PHPCS
+        run: make phpcs
+
+      - name: Run PHPStan
+        run: make phpstan
+
+      - name: Run PHPUnit
+        run: make test
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs
