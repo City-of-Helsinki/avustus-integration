@@ -1,0 +1,4 @@
+# The local image only needs its Caddyfile; keep everything else out, above all
+# .env.
+*
+!docker/local/Caddyfile

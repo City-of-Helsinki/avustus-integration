@@ -1,0 +1,16 @@
+parameters:
+    env(DB_PORT): '3306'
+
+doctrine:
+    dbal:
+        driver: pdo_mysql
+        # The same variables as in the Java application.
+        host: '%env(DB_HOST)%'
+        port: '%env(int:DB_PORT)%'
+        dbname: '%env(DB_NAME)%'
+        user: '%env(DB_USER)%'
+        password: '%env(DRUPAL_DB_PASS)%'
+        charset: utf8mb4
+        options:
+            # Connect timeout in seconds, so /health fails fast.
+            !php/const PDO::ATTR_TIMEOUT: 2

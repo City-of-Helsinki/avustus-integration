@@ -1,0 +1,17 @@
+{
+	# TLS is terminated in front of the container (Traefik/Stonehenge).
+	auto_https off
+	skip_install_trust
+	admin off
+
+	frankenphp
+}
+
+# A non-root user can't bind to ports below 1024.
+:8080 {
+	root * /app/public
+
+	# Send every request to the front controller; never serve files directly.
+	rewrite * /index.php
+	php
+}

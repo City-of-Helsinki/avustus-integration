@@ -1,0 +1,87 @@
+name: avustus-integration
+
+# Local setup behind Stonehenge (Traefik), at
+# https://avustus-integration.docker.so. Requires Stonehenge to be running (it
+# creates the external stonehenge-network).
+#
+# Only the app joins stonehenge-network, which other projects share.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/local/Dockerfile
+    image: avustus-integration-local
+    # Your user (LOCAL_UID in .env, set by make setup), so files created in the
+    # project folder belong to you. Group 0 as on OpenShift.
+    user: "${LOCAL_UID:-1000}:0"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      APP_ENV: dev
+      DB_HOST: db
+      DB_NAME: avustus
+      DB_USER: avustus
+      DRUPAL_DB_PASS: avustus
+      # Not used yet: for the message queue.
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - .:/app:delegated
+    networks:
+      - internal
+      - stonehenge-network
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.avustus-integration.entrypoints=https"
+      - "traefik.http.routers.avustus-integration.rule=Host(`avustus-integration.docker.so`)"
+      - "traefik.http.routers.avustus-integration.tls=true"
+      - "traefik.http.services.avustus-integration.loadbalancer.server.port=8080"
+      - "traefik.docker.network=stonehenge-network"
+
+  db:
+    image: mysql:8
+    environment:
+      MYSQL_DATABASE: avustus
+      MYSQL_USER: avustus
+      MYSQL_PASSWORD: avustus
+      MYSQL_RANDOM_ROOT_PASSWORD: 1
+      MYSQL_INITDB_SKIP_TZINFO: 1
+    # Over TCP: during initialization MySQL only listens on its socket.
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u $$MYSQL_USER --password=$$MYSQL_PASSWORD"]
+      interval: 1s
+      timeout: 1s
+      retries: 60
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - internal
+
+  # For the message queue, so nothing may be lost or evicted: writes go to the
+  # append-only file, and a full Redis refuses writes instead of dropping keys.
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 1s
+      retries: 30
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+
+networks:
+  internal:
+  stonehenge-network:
+    external: true
+
+volumes:
+  db_data:
+  redis_data:
